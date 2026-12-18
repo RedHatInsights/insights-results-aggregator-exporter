@@ -56,28 +56,30 @@ objects:
         - mountPath: /db-exporter-organization-ids
           name: db-exporter-organization-ids
           readOnly: true
+        - mountPath: /data
+          name: exporter-config
         volumes:
         - name: db-exporter-organization-ids
           secret:
             secretName: db-exporter-organization-ids
             optional: true
+        - name: exporter-config
+          configMap:
+            name: exporter-${DB_NAME}-config-map
         env:
         - name: ENV_NAME
           value: ${ENV_NAME}
-        - name: INSIGHTS_RESULTS_AGGREGATOR_EXPORTER__STORAGE__DB_DRIVER
-          value: postgres
-        - name: INSIGHTS_RESULTS_AGGREGATOR_EXPORTER__STORAGE__PG_PARAMS
-          value: ${PG_PARAMS}
-        - name: INSIGHTS_RESULTS_AGGREGATOR_EXPORTER__S3__TYPE
-          value: ${S3__TYPE}
+        - name: INSIGHTS_RESULTS_AGGREGATOR_EXPORTER_CONFIG_FILE
+          value: /data/config.toml
+        # Optional AWS/MinIO port — kept as env (often empty; TOML uint cannot be blank)
+        - name: INSIGHTS_RESULTS_AGGREGATOR_EXPORTER__S3__ENDPOINT_PORT
+          value: ${S3__ENDPOINT_PORT}
         - name: INSIGHTS_RESULTS_AGGREGATOR_EXPORTER__S3__ENDPOINT_URL
           valueFrom:
             secretKeyRef:
               name: ccx-results-exporter-s3
               key: endpoint
               optional: true
-        - name: INSIGHTS_RESULTS_AGGREGATOR_EXPORTER__S3__ENDPOINT_PORT
-          value: ${S3__ENDPOINT_PORT}
         - name: INSIGHTS_RESULTS_AGGREGATOR_EXPORTER__S3__ACCESS_KEY_ID
           valueFrom:
             secretKeyRef:
@@ -90,36 +92,51 @@ objects:
               name: ccx-exporter-s3-read-write
               key: aws_secret_access_key
               optional: true
-        - name: INSIGHTS_RESULTS_AGGREGATOR_EXPORTER__S3__USE_SSL
-          value: "true"
         - name: INSIGHTS_RESULTS_AGGREGATOR_EXPORTER__S3__BUCKET
           valueFrom:
             secretKeyRef:
               name: ccx-results-exporter-s3
               key: bucket
               optional: true
-        - name: INSIGHTS_RESULTS_AGGREGATOR_EXPORTER__S3__PREFIX
-          value: ${DB_NAME}
-        - name: INSIGHTS_RESULTS_AGGREGATOR_EXPORTER__LOGGING__DEBUG
-          value: "${DEBUG}"
-        - name: INSIGHTS_RESULTS_AGGREGATOR_EXPORTER__LOGGING__LOG_DEVEL
-          value: debug
         - name: INSIGHTS_RESULTS_AGGREGATOR_EXPORTER__SENTRY__DSN
           valueFrom:
             secretKeyRef:
               key: dsn
               name: ${SENTRY_DSN_NAME}-dsn
               optional: true
-        - name: INSIGHTS_RESULTS_AGGREGATOR__LOGGING__LOGGING_TO_SENTRY_ENABLED
-          value: ${SENTRY_ENABLED}
-        - name: INSIGHTS_RESULTS_AGGREGATOR_EXPORTER__SENTRY__ENVIRONMENT
-          value: ${ENV_NAME}
-        - name: INSIGHTS_RESULTS_AGGREGATOR_EXPORTER__STORAGE__ORGANIZATION_IDS_CSV_FILE
-          value: "${ORGANIZATION_IDS_CSV_FILE}"
-        - name: INSIGHTS_RESULTS_AGGREGATOR_EXPORTER__STORAGE__ENABLE_ORG_ID_FILTERING
-          value: "${ENABLE_ORG_ID_FILTERING}"
     database:
       sharedDbAppName: ${DB_NAME}
+
+- kind: ConfigMap
+  apiVersion: v1
+  metadata:
+    name: exporter-${DB_NAME}-config-map
+    labels:
+      app: exporter
+  data:
+    config.toml: |-
+      [storage]
+      db_driver = "postgres"
+      pg_params = "${PG_PARAMS}"
+      enable_org_id_filtering = ${ENABLE_ORG_ID_FILTERING}
+      organization_ids_csv_file = "${ORGANIZATION_IDS_CSV_FILE}"
+
+      [s3]
+      type = "${S3__TYPE}"
+      endpoint_url = ""
+      access_key_id = ""
+      secret_access_key = ""
+      use_ssl = true
+      bucket = ""
+      prefix = "${DB_NAME}"
+
+      [logging]
+      debug = ${DEBUG}
+      log_level = "debug"
+
+      [sentry]
+      dsn = ""
+      environment = "${ENV_NAME}"
 
 parameters:
 - name: CLOWDER_ENABLED
